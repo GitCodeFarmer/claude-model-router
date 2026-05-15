@@ -1,0 +1,14 @@
+[Unit]
+Description=Claude Model Router — local proxy for model name rewriting
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/node %h/.claude-model-router/server.mjs
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:%h/.claude-model-router/logs/router.log
+StandardError=append:%h/.claude-model-router/logs/router.log
+
+[Install]
+WantedBy=multi-user.target

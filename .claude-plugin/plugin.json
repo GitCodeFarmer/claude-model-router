@@ -1,0 +1,16 @@
+{
+  "name": "claude-model-router",
+  "version": "1.0.0",
+  "description": "Local proxy middleware that intercepts LLM API requests and rewrites model parameters based on configurable mappings",
+  "author": {
+    "name": "forrestchang"
+  },
+  "license": "MIT",
+  "keywords": [
+    "model-router",
+    "proxy",
+    "model-mapping",
+    "zhipu",
+    "zai"
+  ]
+}
