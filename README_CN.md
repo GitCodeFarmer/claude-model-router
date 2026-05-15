@@ -1,3 +1,5 @@
+[**English**](README.md)
+
 # Claude Model Router
 
 一个轻量级本地代理中间件，用于 [Claude Code](https://code.claude.com)，拦截 Anthropic 兼容的 API 请求并根据可配置的映射表重写 `model` 字段。

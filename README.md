@@ -1,3 +1,5 @@
+[**中文文档**](README_CN.md)
+
 # Claude Model Router
 
 A lightweight local proxy middleware for [Claude Code](https://code.claude.com) that intercepts Anthropic-compatible API requests and rewrites the `model` field based on configurable mappings.
