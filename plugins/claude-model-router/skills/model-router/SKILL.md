@@ -1,140 +1,230 @@
 ---
 name: model-router
-description: Configure and manage a local model routing proxy that intercepts LLM API requests and rewrites model parameters. Use when user asks about model mapping, model routing, proxy setup, or wants to ensure all plugins use the correct model.
+description: Setup wizard for local model routing proxy. Guides user through configuration step by step. Use when user asks to set up model routing, change proxy config, or asks "why is the wrong model being called".
 allowed-tools: Bash, Read, Edit, Write
 ---
 
-# Model Router
+# Model Router — Setup Wizard
 
-A local proxy middleware that intercepts all Anthropic-compatible API requests and rewrites the `model` field based on a configurable mapping table. This ensures all tools and plugins (claude-mem, etc.) use the correct model, regardless of what model name they internally specify.
+A local proxy that intercepts Anthropic-compatible API requests and rewrites the `model` field so all tools and plugins use the correct model.
 
 ## When to Use
 
-- User wants to set up model routing for the first time
-- User asks "why is the wrong model being called"
-- User wants to change model mappings
-- User wants to check proxy status or logs
+- First-time setup after installing the plugin
+- User wants to change proxy configuration
+- User asks about model mapping or routing
+- User wants to check proxy status
 
-## Setup (First Time)
+## Step-by-Step Setup
 
-### 1. Install the proxy
+**ALWAYS follow these steps in order. Ask the user ONE question at a time before proceeding.**
 
-Run the install script to set up the working directory and default configuration:
+### Step 0: Check existing setup
 
-```bash
-bash "${PLUGIN_DIR}/skills/model-router/scripts/install.sh"
-```
-
-Where `${PLUGIN_DIR}` is the plugin's installed path. To find it:
+Check if the proxy is already configured:
 
 ```bash
-echo ~/.claude/plugins/cache/forrestchang/claude-model-router/*/skills/model-router/scripts/install.sh
+cat ~/.claude-model-router/config.json 2>/dev/null
 ```
 
-### 2. Configure model mapping
+If the file exists, show the current config and ask: "Model Router is already configured. Do you want to reconfigure or just check status?"
 
-Edit `~/.claude-model-router/config.json` to set your upstream API and model mappings:
+If reconfiguring, continue from Step 1. If checking status, run:
+
+```bash
+bash ~/.claude-model-router/start.sh status
+```
+
+### Step 1: Upstream API URL
+
+Ask the user:
+
+> **Step 1/4: What is your upstream API URL?**
+>
+> This is the real API endpoint the proxy will forward requests to.
+>
+> Common options:
+> - ZhipuAI: `https://open.bigmodel.cn/api/anthropic`
+> - Z.ai: `https://api.z.ai/api/anthropic`
+> - Anthropic direct: `https://api.anthropic.com`
+>
+> Or enter a custom URL.
+
+Wait for the user's answer, save as `UPSTREAM_URL`.
+
+### Step 2: Proxy port
+
+Ask the user:
+
+> **Step 2/4: Which local port should the proxy listen on?**
+>
+> Default: `3456`
+>
+> Press Enter to use the default, or enter a custom port.
+
+Wait for the user's answer. Default to `3456` if empty. Save as `PORT`.
+
+### Step 3: Default model
+
+Ask the user:
+
+> **Step 3/4: What is the default model to use when no mapping matches?**
+>
+> All unmapped model names in API requests will be rewritten to this model.
+>
+> Common options:
+> - `GLM-5.1`
+> - `GLM-4.7`
+> - `claude-sonnet-4-6`
+>
+> Or enter a custom model name. Enter `null` to disable (unmapped models pass through unchanged).
+
+Wait for the user's answer. Save as `DEFAULT_MODEL`.
+
+### Step 4: Startup method
+
+Ask the user:
+
+> **Step 4/4: How should the proxy start?**
+>
+> 1. **With Claude Code session** (recommended) — auto-starts when Claude Code launches via SessionStart hook
+> 2. **With system boot** — runs as a systemd service, always on
+> 3. **Both** — hook for Claude Code + systemd for system boot
+> 4. **Manual only** — start/stop by yourself
+
+Wait for the user's choice. Save as `STARTUP_METHOD`.
+
+### Step 5: Generate configuration
+
+Generate `~/.claude-model-router/config.json` based on user answers:
+
+```bash
+mkdir -p ~/.claude-model-router/logs
+```
+
+Write the config file:
 
 ```json
 {
-  "port": 3456,
-  "upstream_url": "https://open.bigmodel.cn/api/anthropic",
-  "model_mapping": {
-    "claude-sonnet-4-6": "GLM-5.1",
-    "claude-opus-4-7": "GLM-5.1",
-    "claude-haiku-4-5-20251001": "GLM-5.1"
-  },
-  "default_model": "GLM-5.1",
+  "port": PORT,
+  "upstream_url": "UPSTREAM_URL",
+  "default_model": DEFAULT_MODEL,
   "log": true
 }
 ```
 
-**Fields:**
-- `port` — Local port for the proxy (default: 3456)
-- `upstream_url` — The real API endpoint to forward requests to
-- `model_mapping` — Exact model name mappings (`from` → `to`)
-- `default_model` — Fallback model if no mapping matches (set to `null` to disable)
-- `log` — Enable request logging (default: true)
+### Step 6: Copy scripts
 
-### 3. Update ANTHROPIC_BASE_URL
+Find the plugin's installed path and copy scripts:
 
-Change `ANTHROPIC_BASE_URL` in `~/.claude/settings.json` to point to the proxy:
-
-```
-Old: https://open.bigmodel.cn/api/anthropic
-New: http://localhost:3456/api/anthropic
+```bash
+PLUGIN_SCRIPTS=$(find ~/.claude/plugins/cache -path "*/claude-model-router/*/skills/model-router/scripts/start.sh" 2>/dev/null | head -1)
+if [ -n "$PLUGIN_SCRIPTS" ]; then
+  PLUGIN_DIR=$(dirname "$PLUGIN_SCRIPTS")
+  cp "$PLUGIN_DIR/server.mjs" ~/.claude-model-router/server.mjs
+  cp "$PLUGIN_DIR/start.sh" ~/.claude-model-router/start.sh
+  chmod +x ~/.claude-model-router/start.sh
+fi
 ```
 
-The path after the port should match the upstream URL's path exactly.
+### Step 7: Update ANTHROPIC_BASE_URL
 
-### 4. Start the proxy
+Extract the path from the upstream URL and construct the proxy URL. For example:
+- Upstream: `https://open.bigmodel.cn/api/anthropic` → Proxy: `http://localhost:PORT/api/anthropic`
+- Upstream: `https://api.anthropic.com` → Proxy: `http://localhost:PORT`
+
+Update `~/.claude/settings.json` — change `ANTHROPIC_BASE_URL` to the proxy URL.
+
+Show the user what changed:
+> Updated ANTHROPIC_BASE_URL in settings.json:
+> `OLD_URL` → `http://localhost:PORT/...`
+
+### Step 8: Start the proxy
 
 ```bash
 bash ~/.claude-model-router/start.sh start
 ```
 
-### 5. Verify
+### Step 9: Handle startup method
 
-Test that the proxy rewrites models correctly:
+Based on `STARTUP_METHOD`:
+
+**If "With Claude Code session" or "Both":**
+The SessionStart hook is already registered via `hooks/hooks.json`. Tell the user it's configured.
+
+**If "With system boot" or "Both":**
 
 ```bash
-curl -s http://localhost:3456/api/anthropic/v1/messages \
-  -H "Authorization: $(grep ANTHROPIC_AUTH_TOKEN ~/.claude/settings.json | cut -d'\"' -f4)" \
+sudo tee /etc/systemd/system/claude-model-router.service << EOF
+[Unit]
+Description=Claude Model Router
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=$(which node) $HOME/.claude-model-router/server.mjs
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:$HOME/.claude-model-router/logs/router.log
+StandardError=append:$HOME/.claude-model-router/logs/router.log
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable claude-model-router
+```
+
+**If "Manual only":** No additional setup needed.
+
+### Step 10: Verify
+
+Test the proxy with a real API request:
+
+```bash
+AUTH_TOKEN=$(python3 -c "import json; print(json.load(open('$HOME/.claude/settings.json'))['env']['ANTHROPIC_AUTH_TOKEN'])")
+curl -s http://localhost:PORT/v1/messages \
+  -H "Authorization: $AUTH_TOKEN" \
   -H "Content-Type: application/json" \
   -H "anthropic-version: 2023-06-01" \
-  -d '{"model":"claude-sonnet-4-6","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}' \
+  -d '{"model":"test-model","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}' \
   --max-time 15
 ```
 
-The response should show `"model": "glm-5.1"` (or whatever you mapped to), confirming the rewrite worked.
+If the response contains `"model": "DEFAULT_MODEL"`, the proxy is working correctly.
 
-## Management Commands
+Show the user the setup summary:
+
+> **Setup complete!**
+>
+> - Proxy: `http://localhost:PORT`
+> - Upstream: `UPSTREAM_URL`
+> - Default model: `DEFAULT_MODEL`
+> - Startup: `STARTUP_METHOD`
+>
+> Management: `bash ~/.claude-model-router/start.sh {start|stop|restart|status}`
+
+## Status Check (Quick)
+
+When user just wants to check status without reconfiguring:
 
 ```bash
-# Check status and recent logs
 bash ~/.claude-model-router/start.sh status
-
-# Restart the proxy (picks up config changes, though hot-reload is also supported)
-bash ~/.claude-model-router/start.sh restart
-
-# Stop the proxy
-bash ~/.claude-model-router/start.sh stop
-
-# View real-time request logs
-tail -f ~/.claude-model-router/logs/router.log
-```
-
-## Auto-start
-
-The plugin registers a `SessionStart` hook (`hooks/hooks.json`) that automatically starts the proxy when Claude Code launches. No manual configuration needed — just install the plugin and it works.
-
-How it works:
-1. When Claude Code starts, the `SessionStart` hook fires `startup.sh` in the background
-2. `startup.sh` ensures `~/.claude-model-router/` has the latest scripts and config
-3. Starts the proxy (skips if already running)
-
-For system boot auto-start (optional, in addition to the hook):
-
-```bash
-sudo cp skills/model-router/scripts/claude-model-router.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable claude-model-router
 ```
 
 ## How It Works
 
 ```
 Claude Code / claude-mem / any plugin
-        │ all API requests (model: "claude-sonnet-4-6")
+        │ all API requests
         ▼
-  http://localhost:3456  ← ANTHROPIC_BASE_URL points here
-        │ rewrite model field
+  http://localhost:PORT   ← ANTHROPIC_BASE_URL
+        │ rewrite model field to default_model
         ▼
-  https://open.bigmodel.cn/api/anthropic  (model: "GLM-5.1")
+  UPSTREAM_URL            (with correct model name)
 ```
-
-The proxy reads each request body, finds the `model` field, applies the mapping table, and forwards the modified request to the real upstream API. Responses (including SSE streams) are piped through transparently.
 
 ## Hot Reload
 
-The proxy watches `config.json` for changes. After editing the mapping table, the proxy picks up changes within seconds — no restart needed.
+The proxy watches `config.json`. Edit `~/.claude-model-router/config.json` to change settings — no restart needed.

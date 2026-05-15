@@ -1,11 +1,6 @@
 {
   "port": 3456,
   "upstream_url": "https://open.bigmodel.cn/api/anthropic",
-  "model_mapping": {
-    "claude-sonnet-4-6": "GLM-5.1",
-    "claude-opus-4-7": "GLM-5.1",
-    "claude-haiku-4-5-20251001": "GLM-5.1"
-  },
   "default_model": "GLM-5.1",
   "log": true
 }
