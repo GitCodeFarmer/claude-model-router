@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Local proxy middleware that intercepts LLM API requests and rewrites model parameters based on configurable mappings",
   "author": {
-    "name": "forrestchang"
+    "name": "GitCodeFarmer"
   },
   "license": "MIT",
   "keywords": [

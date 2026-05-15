@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "claude-model-router",
+  "version": "1.0.0",
+  "description": "Local proxy middleware that intercepts LLM API requests and rewrites model parameters",
+  "owner": {
+    "name": "GitCodeFarmer"
+  },
+  "plugins": [
+    {
+      "name": "claude-model-router",
+      "source": "./plugins/claude-model-router",
+      "category": "development",
+      "description": "Local proxy middleware that intercepts LLM API requests and rewrites model parameters based on configurable mappings"
+    }
+  ]
+}
